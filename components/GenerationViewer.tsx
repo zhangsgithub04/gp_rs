@@ -1,0 +1,215 @@
+'use client';
+
+import React, { useState } from 'react';
+import { SimulationResult, GraphState, getDegrees } from '../lib/graph';
+import MiniGraph from './MiniGraph';
+
+interface Props {
+  result: SimulationResult | null;
+  currentGraph: GraphState;
+  onSimulate: () => void;
+}
+
+/** Map digit characters to Unicode subscript equivalents */
+const SUB_DIGITS: Record<string, string> = {
+  '0': '₀', '1': '₁', '2': '₂', '3': '₃', '4': '₄',
+  '5': '₅', '6': '₆', '7': '₇', '8': '₈', '9': '₉',
+};
+
+function toSub(n: number): string {
+  return String(n).replace(/\d/g, (d) => SUB_DIGITS[d]);
+}
+
+function DegreeSequence({ graph }: { graph: GraphState }) {
+  const deg = getDegrees(graph);
+  const vals = Array.from(deg.values()).sort((a, b) => a - b);
+  return (
+    <span className="text-slate-500 text-xs font-mono">[{vals.join(',')}]</span>
+  );
+}
+
+export default function GenerationViewer({
+  result,
+  currentGraph,
+  onSimulate,
+}: Props) {
+  const [focused, setFocused] = useState<number | null>(null);
+
+  return (
+    <div className="flex flex-col h-full">
+      {/* Header */}
+      <div className="flex items-center justify-between px-4 py-3 border-b border-slate-700 bg-slate-800/60 flex-shrink-0">
+        <div>
+          <h2 className="text-sm font-semibold text-slate-200">μ(G) Sequence</h2>
+          <p className="text-xs text-slate-500 mt-0.5">Apply Degree Progression Function</p>
+        </div>
+        <button
+          onClick={onSimulate}
+          disabled={currentGraph.vertices.length === 0}
+          className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold bg-sky-600 text-white hover:bg-sky-500 disabled:opacity-40 disabled:cursor-not-allowed transition-all shadow-lg shadow-sky-500/20 active:scale-95"
+        >
+          <span>▶</span>
+          Run Simulation
+        </button>
+      </div>
+
+      {/* Empty state */}
+      {!result && (
+        <div className="flex-1 flex flex-col items-center justify-center text-center p-10 text-slate-600">
+          <div
+            className="text-6xl mb-5 font-serif opacity-20 select-none"
+            aria-hidden
+          >
+            μ
+          </div>
+          <p className="text-sm font-medium text-slate-500">
+            Build a graph, then run the simulation
+          </p>
+          <p className="text-xs mt-2 max-w-xs leading-relaxed text-slate-600">
+            The function μ will be applied repeatedly until a repeating pattern
+            (cycle) is detected.
+          </p>
+        </div>
+      )}
+
+      {result && (
+        <div className="flex flex-col flex-1 min-h-0">
+          {/* Cycle summary */}
+          <div className="px-4 py-3 border-b border-slate-700 flex-shrink-0">
+            {result.cycleStart >= 0 ? (
+              <div className="rounded-xl border border-amber-700/50 bg-amber-950/30 p-3">
+                <div className="flex items-center gap-2 mb-2">
+                  <span className="text-base">🔄</span>
+                  <span className="text-amber-300 font-semibold text-sm">
+                    Cycle Detected
+                  </span>
+                </div>
+                <div className="grid grid-cols-3 gap-2 text-center">
+                  <div>
+                    <div className="text-amber-400 font-mono font-bold text-xl leading-tight">
+                      {result.cycleLength}
+                    </div>
+                    <div className="text-amber-700 text-xs mt-0.5">period</div>
+                  </div>
+                  <div>
+                    <div className="text-amber-400 font-mono font-bold text-xl leading-tight">
+                      G{toSub(result.cycleStart)}
+                    </div>
+                    <div className="text-amber-700 text-xs mt-0.5">cycle start</div>
+                  </div>
+                  <div>
+                    <div className="text-amber-400 font-mono font-bold text-xl leading-tight">
+                      {result.cycleStart}
+                    </div>
+                    <div className="text-amber-700 text-xs mt-0.5">transient</div>
+                  </div>
+                </div>
+                {result.cycleLength === 1 && (
+                  <p className="text-xs text-amber-700/80 text-center mt-2">
+                    Fixed point — the graph maps to itself under μ
+                  </p>
+                )}
+              </div>
+            ) : (
+              <div className="rounded-xl border border-red-700/50 bg-red-950/20 p-3">
+                <p className="text-red-400 text-xs">
+                  Limit of 500 generations reached — no cycle found.
+                </p>
+              </div>
+            )}
+            <p className="text-xs text-slate-600 mt-2 pl-1">
+              {result.generations.length} generation
+              {result.generations.length !== 1 ? 's' : ''} computed
+            </p>
+          </div>
+
+          {/* Generation cards grid */}
+          <div className="flex-1 overflow-y-auto px-3 pt-3 pb-4">
+            <div className="grid grid-cols-2 gap-2">
+              {result.generations.map((gen, i) => {
+                const inCycle =
+                  result.cycleStart >= 0 && i >= result.cycleStart;
+                const isCycleStart = i === result.cycleStart;
+                const isFocused = i === focused;
+
+                return (
+                  <button
+                    key={i}
+                    onClick={() => setFocused(i === focused ? null : i)}
+                    className={[
+                      'rounded-xl border text-left transition-all duration-150 overflow-hidden',
+                      inCycle
+                        ? 'border-amber-600/50 bg-amber-950/20 hover:bg-amber-950/40'
+                        : 'border-slate-700/80 bg-slate-800/40 hover:bg-slate-700/50',
+                      isFocused
+                        ? 'ring-2 ring-sky-500 ring-offset-1 ring-offset-slate-900'
+                        : '',
+                    ].join(' ')}
+                  >
+                    {/* Card header */}
+                    <div
+                      className={[
+                        'flex items-center justify-between px-2.5 py-1.5',
+                        inCycle ? 'bg-amber-950/40' : 'bg-slate-900/20',
+                      ].join(' ')}
+                    >
+                      <span
+                        className={`font-mono font-bold text-xs ${
+                          inCycle ? 'text-amber-400' : 'text-slate-400'
+                        }`}
+                      >
+                        G{i > 0 ? toSub(i) : ''}
+                        {i === 0 && (
+                          <span className="font-normal text-slate-600 ml-1">
+                            init
+                          </span>
+                        )}
+                      </span>
+                      <div className="flex items-center gap-1">
+                        {isCycleStart && (
+                          <span
+                            title="Cycle starts here"
+                            className="text-amber-500 text-xs font-bold"
+                          >
+                            ↩
+                          </span>
+                        )}
+                        {inCycle && !isCycleStart && (
+                          <span className="text-amber-700 text-sm">⟳</span>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Mini graph */}
+                    <div className="flex justify-center py-2">
+                      <MiniGraph graph={gen} width={110} height={82} />
+                    </div>
+
+                    {/* Stats footer */}
+                    <div className="flex items-center justify-between px-2.5 py-1.5 border-t border-slate-700/30">
+                      <span className="text-slate-600 text-xs font-mono">
+                        {gen.edges.length}e
+                      </span>
+                      <DegreeSequence graph={gen} />
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Cycle arrow */}
+            {result.cycleStart >= 0 && (
+              <div className="mt-3 flex items-center justify-center py-2 rounded-xl border border-amber-800/30 bg-amber-950/10">
+                <span className="text-amber-700 text-xs font-mono">
+                  G{toSub(result.generations.length - 1)} → G
+                  {toSub(result.cycleStart)}{' '}
+                  <span className="text-amber-800">(period {result.cycleLength})</span>
+                </span>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
