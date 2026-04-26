@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { SimulationResult, GraphState, getDegrees } from '../lib/graph';
 import MiniGraph from './MiniGraph';
 
@@ -35,8 +35,26 @@ export default function GenerationViewer({
 }: Props) {
   const [focused, setFocused] = useState<number | null>(null);
 
+  useEffect(() => {
+    if (focused === null) return;
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setFocused(null);
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [focused]);
+
+  useEffect(() => {
+    setFocused(null);
+  }, [result]);
+
+  const selectedGeneration =
+    result && focused !== null ? result.generations[focused] : null;
+
   return (
-    <div className="flex flex-col h-full">
+    <div className="flex flex-col h-full relative">
       {/* Header */}
       <div className="flex items-center justify-between px-4 py-3 border-b border-slate-700 bg-slate-800/60 flex-shrink-0">
         <div>
@@ -135,7 +153,7 @@ export default function GenerationViewer({
                 return (
                   <button
                     key={i}
-                    onClick={() => setFocused(i === focused ? null : i)}
+                    onClick={() => setFocused(i)}
                     className={[
                       'rounded-xl border text-left transition-all duration-150 overflow-hidden',
                       inCycle
@@ -207,6 +225,49 @@ export default function GenerationViewer({
                 </span>
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {selectedGeneration && focused !== null && (
+        <div
+          className="absolute inset-0 z-30 flex items-center justify-center bg-slate-950/70 backdrop-blur-[1px] px-4"
+          onClick={() => setFocused(null)}
+        >
+          <div
+            className="w-full max-w-xl rounded-2xl border border-sky-700/50 bg-slate-900/95 shadow-2xl shadow-black/50"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-slate-700 px-4 py-3">
+              <div>
+                <h3 className="text-sm font-semibold text-slate-100">
+                  G{focused > 0 ? toSub(focused) : ''}
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">Large graph preview</p>
+              </div>
+              <button
+                onClick={() => setFocused(null)}
+                className="rounded-md border border-slate-600 px-2.5 py-1 text-xs text-slate-300 hover:bg-slate-800"
+              >
+                Close
+              </button>
+            </div>
+
+            <div className="flex justify-center px-4 py-4">
+              <MiniGraph
+                graph={selectedGeneration}
+                width={420}
+                height={300}
+                showDegrees
+              />
+            </div>
+
+            <div className="flex items-center justify-between border-t border-slate-700 px-4 py-2.5 text-xs">
+              <span className="text-slate-400 font-mono">
+                {selectedGeneration.vertices.length}v, {selectedGeneration.edges.length}e
+              </span>
+              <DegreeSequence graph={selectedGeneration} />
+            </div>
           </div>
         </div>
       )}
