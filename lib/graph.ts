@@ -86,6 +86,13 @@ export function serializeEdges(edges: Edge[]): string {
     .join('|');
 }
 
+/** Stable cache key based on graph topology (ignores vertex positions/labels). */
+export function buildGraphKey(graph: GraphState): string {
+  const sortedVertexIds = graph.vertices.map((v) => v.id).sort().join(',');
+  const edgeKey = serializeEdges(graph.edges);
+  return `v:${sortedVertexIds}::e:${edgeKey}`;
+}
+
 export interface SimulationResult {
   generations: GraphState[];
   /** Index within `generations` where the cycle begins. */

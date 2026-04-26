@@ -8,6 +8,8 @@ interface Props {
   result: SimulationResult | null;
   currentGraph: GraphState;
   onSimulate: () => void;
+  simulating?: boolean;
+  cacheHit?: boolean | null;
 }
 
 /** Map digit characters to Unicode subscript equivalents */
@@ -32,6 +34,8 @@ export default function GenerationViewer({
   result,
   currentGraph,
   onSimulate,
+  simulating = false,
+  cacheHit = null,
 }: Props) {
   const [focused, setFocused] = useState<number | null>(null);
 
@@ -61,14 +65,26 @@ export default function GenerationViewer({
           <h2 className="text-sm font-semibold text-slate-200">μ(G) Sequence</h2>
           <p className="text-xs text-slate-500 mt-0.5">Apply Degree Progression Function</p>
         </div>
-        <button
-          onClick={onSimulate}
-          disabled={currentGraph.vertices.length === 0}
-          className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold bg-sky-600 text-white hover:bg-sky-500 disabled:opacity-40 disabled:cursor-not-allowed transition-all shadow-lg shadow-sky-500/20 active:scale-95"
-        >
-          <span>▶</span>
-          Run Simulation
-        </button>
+        <div className="flex flex-col items-end gap-1">
+          <button
+            onClick={onSimulate}
+            disabled={currentGraph.vertices.length === 0 || simulating}
+            className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold bg-sky-600 text-white hover:bg-sky-500 disabled:opacity-40 disabled:cursor-not-allowed transition-all shadow-lg shadow-sky-500/20 active:scale-95"
+          >
+            {simulating ? (
+              <span className="animate-spin inline-block w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full" />
+            ) : (
+              <span>▶</span>
+            )}
+            {simulating ? 'Running…' : 'Run Simulation'}
+          </button>
+          {cacheHit === true && (
+            <span className="text-xs text-emerald-500">✓ loaded from cache</span>
+          )}
+          {cacheHit === false && (
+            <span className="text-xs text-sky-500">computed &amp; saved</span>
+          )}
+        </div>
       </div>
 
       {/* Empty state */}

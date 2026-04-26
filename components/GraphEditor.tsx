@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useRef, useCallback } from 'react';
+import React, { useState, useRef, useCallback, useEffect } from 'react';
 import {
   GraphState,
   Vertex,
@@ -55,10 +55,45 @@ interface Props {
 export default function GraphEditor({ graph, onChange }: Props) {
   const [mode, setMode] = useState<Mode>('vertex');
   const [edgeStart, setEdgeStart] = useState<string | null>(null);
+  // Track the identity of the graph so we can detect external replacements
+  // (preset load, history load). We key on a stable reference: the sorted
+  // vertex ID list. When it changes we reset local UI state.
+  const vertexKeyRef = useRef<string>('');
   const svgRef = useRef<SVGSVGElement>(null);
   const dragRef = useRef<DragState | null>(null);
   const hasDraggedRef = useRef(false);
   const counterRef = useRef(100); // offset avoids collision with preset IDs (1-9)
+
+  // ── Reset local state when graph is replaced from outside ──────────────────
+
+  useEffect(() => {
+    const key = graph.vertices
+      .map((v) => v.id)
+      .sort()
+      .join(',');
+
+    if (key !== vertexKeyRef.current) {
+      vertexKeyRef.current = key;
+      // Clear edge-start selection whenever the vertex set changes
+      setEdgeStart(null);
+      dragRef.current = null;
+      hasDraggedRef.current = false;
+    } else {
+      // Vertex set is the same — but edgeStart vertex might have been deleted
+      setEdgeStart((prev) => {
+        if (prev === null) return null;
+        return graph.vertices.some((v) => v.id === prev) ? prev : null;
+      });
+    }
+  }, [graph.vertices]);
+
+  // ── Cancel drag on global mouseup (handles release outside SVG) ────────────
+
+  useEffect(() => {
+    const onUp = () => { dragRef.current = null; };
+    window.addEventListener('mouseup', onUp);
+    return () => window.removeEventListener('mouseup', onUp);
+  }, []);
 
   // ── Coordinate helper ──────────────────────────────────────────────────────
 
@@ -138,11 +173,11 @@ export default function GraphEditor({ graph, onChange }: Props) {
   const handleVertexMouseDown = useCallback(
     (e: React.MouseEvent, id: string) => {
       e.stopPropagation();
+      hasDraggedRef.current = false; // always reset so edge-mode clicks aren't blocked
       if (mode !== 'select') return;
       const { x, y } = svgPt(e);
       const v = graph.vertices.find((v) => v.id === id)!;
       dragRef.current = { id, startMX: x, startMY: y, origX: v.x, origY: v.y };
-      hasDraggedRef.current = false;
     },
     [mode, graph.vertices, svgPt]
   );
@@ -227,6 +262,15 @@ export default function GraphEditor({ graph, onChange }: Props) {
     { m: 'delete', icon: '✕', label: 'Delete', tip: 'Click vertex or edge to delete' },
   ];
 
+  const handleNew = useCallback(() => {
+    onChange({ vertices: [], edges: [] });
+    setEdgeStart(null);
+    setMode('vertex');
+    dragRef.current = null;
+    hasDraggedRef.current = false;
+    counterRef.current = 100;
+  }, [onChange]);
+
   const helpText: Record<Mode, string> = {
     select: 'Drag vertices to rearrange the layout.',
     vertex: 'Click anywhere on the canvas to place a new vertex.',
@@ -247,6 +291,7 @@ export default function GraphEditor({ graph, onChange }: Props) {
             onClick={() => {
               setMode(m);
               setEdgeStart(null);
+              dragRef.current = null;
             }}
             className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium transition-all ${
               mode === m
@@ -267,6 +312,13 @@ export default function GraphEditor({ graph, onChange }: Props) {
           className="ml-auto px-3 py-1.5 rounded-md text-sm font-medium bg-rose-900/40 text-rose-400 hover:bg-rose-900/70 border border-rose-800/50 transition-all"
         >
           Clear
+        </button>
+        <button
+          onClick={handleNew}
+          className="px-3 py-1.5 rounded-md text-sm font-medium bg-slate-600/40 text-slate-300 hover:bg-slate-600/70 border border-slate-500/50 transition-all"
+          title="New graph — clear canvas and reset to Add Vertex mode"
+        >
+          ✦ New
         </button>
       </div>
 

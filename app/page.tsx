@@ -3,11 +3,13 @@
 import React, { useState } from 'react';
 import GraphEditor from '../components/GraphEditor';
 import GenerationViewer from '../components/GenerationViewer';
+import HistoryPanel from '../components/HistoryPanel';
 import {
   GraphState,
   simulate,
   SimulationResult,
   normalizeEdge,
+  buildGraphKey,
 } from '../lib/graph';
 
 // ── Preset graph builder ──────────────────────────────────────────────────────
@@ -110,15 +112,55 @@ export default function Home() {
   const [graph, setGraph] = useState<GraphState>({ vertices: [], edges: [] });
   const [result, setResult] = useState<SimulationResult | null>(null);
   const [rulesOpen, setRulesOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [simulating, setSimulating] = useState(false);
+  const [cacheHit, setCacheHit] = useState<boolean | null>(null);
+  const [historyRefresh, setHistoryRefresh] = useState(0);
 
   const handleGraphChange = (g: GraphState) => {
     setGraph(g);
-    setResult(null); // reset results when graph is edited
+    setResult(null);
+    setCacheHit(null);
   };
 
-  const handleSimulate = () => {
+  const handleSimulate = async () => {
     if (graph.vertices.length === 0) return;
-    setResult(simulate(graph));
+    setSimulating(true);
+    try {
+      const key = buildGraphKey(graph);
+
+      // 1. Check DB cache
+      const res = await fetch(`/api/simulations?key=${encodeURIComponent(key)}`);
+      if (res.ok) {
+        const data = await res.json();
+        if (data.found) {
+          setResult(data.result as SimulationResult);
+          setCacheHit(true);
+          return;
+        }
+      }
+
+      // 2. Compute locally
+      const computed = simulate(graph);
+      setResult(computed);
+      setCacheHit(false);
+
+      // 3. Persist in background
+      fetch('/api/simulations', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ initialGraph: graph, result: computed }),
+      }).then(() => setHistoryRefresh((n) => n + 1)).catch(() => {/* non-critical */});
+    } finally {
+      setSimulating(false);
+    }
+  };
+
+  const handleLoadFromHistory = (g: GraphState, r: SimulationResult) => {
+    setGraph(g);
+    setResult(r);
+    setCacheHit(true);
+    setHistoryOpen(false);
   };
 
   return (
@@ -169,6 +211,18 @@ export default function Home() {
         >
           ℹ Rules
         </button>
+
+        {/* History toggle */}
+        <button
+          onClick={() => setHistoryOpen((o) => !o)}
+          className={`text-xs px-3 py-1.5 rounded-md border transition-all flex-shrink-0 ${
+            historyOpen
+              ? 'bg-sky-900/40 border-sky-600/50 text-sky-300'
+              : 'bg-slate-700 border-slate-600/50 text-slate-400 hover:text-slate-200'
+          }`}
+        >
+          🕓 History
+        </button>
       </header>
 
       {/* ── Rules panel ───────────────────────────────────────────────────── */}
@@ -211,6 +265,12 @@ export default function Home() {
 
       {/* ── Split panels ──────────────────────────────────────────────────── */}
       <div className="flex flex-1 min-h-0">
+        {/* History sidebar */}
+        {historyOpen && (
+          <div className="flex flex-col w-56 flex-shrink-0 border-r border-slate-700 min-h-0">
+            <HistoryPanel onLoad={handleLoadFromHistory} refreshToken={historyRefresh} />
+          </div>
+        )}
         {/* Left — interactive graph editor */}
         <div className="flex flex-col flex-1 min-w-0 border-r border-slate-700">
           <div className="px-4 py-1.5 bg-slate-800/50 border-b border-slate-700/60 flex-shrink-0">
@@ -239,6 +299,8 @@ export default function Home() {
               result={result}
               currentGraph={graph}
               onSimulate={handleSimulate}
+              simulating={simulating}
+              cacheHit={cacheHit}
             />
           </div>
         </div>
