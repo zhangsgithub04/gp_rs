@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { SimulationResult, GraphState, getDegrees } from '../lib/graph';
+import { SimulationResult, GraphState, getDegrees, getAdjacencyMatrix } from '../lib/graph';
 import MiniGraph from './MiniGraph';
 
 interface Props {
@@ -38,6 +38,7 @@ export default function GenerationViewer({
   cacheHit = null,
 }: Props) {
   const [focused, setFocused] = useState<number | null>(null);
+  const [zoomLevel, setZoomLevel] = useState(1);
 
   useEffect(() => {
     if (focused === null) return;
@@ -52,6 +53,7 @@ export default function GenerationViewer({
 
   useEffect(() => {
     setFocused(null);
+    setZoomLevel(1);
   }, [result]);
 
   const selectedGeneration =
@@ -251,42 +253,154 @@ export default function GenerationViewer({
           onClick={() => setFocused(null)}
         >
           <div
-            className="w-full max-w-xl rounded-2xl border border-sky-700/50 bg-slate-900/95 shadow-2xl shadow-black/50"
+            className="w-full max-w-3xl max-h-[90vh] rounded-2xl border border-sky-700/50 bg-slate-900/95 shadow-2xl shadow-black/50 flex flex-col overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between border-b border-slate-700 px-4 py-3">
+            {/* Header */}
+            <div className="flex items-center justify-between border-b border-slate-700 px-4 py-3 flex-shrink-0">
               <div>
                 <h3 className="text-sm font-semibold text-slate-100">
                   G{focused > 0 ? toSub(focused) : ''}
+                  {focused === 0 && (
+                    <span className="font-normal text-slate-500 ml-2 text-xs">
+                      (initial)
+                    </span>
+                  )}
                 </h3>
-                <p className="text-xs text-slate-500 mt-0.5">Large graph preview</p>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  {selectedGeneration.vertices.length}v, {selectedGeneration.edges.length}e
+                </p>
               </div>
               <button
                 onClick={() => setFocused(null)}
                 className="rounded-md border border-slate-600 px-2.5 py-1 text-xs text-slate-300 hover:bg-slate-800"
               >
-                Close
+                Close (Esc)
               </button>
             </div>
 
-            <div className="flex justify-center px-4 py-4">
-              <MiniGraph
-                graph={selectedGeneration}
-                width={420}
-                height={300}
-                showDegrees
-              />
+            {/* Main content */}
+            <div className="flex-1 overflow-auto min-h-0">
+              {/* Graph section */}
+              <div className="p-4 border-b border-slate-700">
+                {/* Zoom controls */}
+                <div className="flex items-center gap-2 mb-3">
+                  <button
+                    onClick={() => setZoomLevel(Math.max(0.5, zoomLevel - 0.2))}
+                    className="flex items-center justify-center w-8 h-8 rounded-lg border border-slate-600 text-slate-300 hover:bg-slate-700 text-sm"
+                    title="Zoom out"
+                  >
+                    −
+                  </button>
+                  <span className="text-xs text-slate-400 font-mono w-12 text-center">
+                    {Math.round(zoomLevel * 100)}%
+                  </span>
+                  <button
+                    onClick={() => setZoomLevel(Math.min(3, zoomLevel + 0.2))}
+                    className="flex items-center justify-center w-8 h-8 rounded-lg border border-slate-600 text-slate-300 hover:bg-slate-700 text-sm"
+                    title="Zoom in"
+                  >
+                    +
+                  </button>
+                  <button
+                    onClick={() => setZoomLevel(1)}
+                    className="text-xs px-2 py-1.5 rounded border border-slate-600 text-slate-300 hover:bg-slate-700 ml-auto"
+                  >
+                    Reset
+                  </button>
+                </div>
+
+                {/* Graph visualization */}
+                <div className="flex justify-center bg-slate-800/40 rounded-lg p-4 overflow-auto max-h-96">
+                  <div
+                    style={{
+                      transform: `scale(${zoomLevel})`,
+                      transformOrigin: 'top center',
+                      transition: 'transform 0.2s ease-out',
+                    }}
+                  >
+                    <MiniGraph
+                      graph={selectedGeneration}
+                      width={420}
+                      height={300}
+                      showDegrees
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Matrix section */}
+              <div className="p-4">
+                <div className="flex items-center justify-between mb-3">
+                  <h4 className="text-xs font-semibold text-slate-300 uppercase tracking-wider">
+                    Adjacency Matrix
+                  </h4>
+                </div>
+                <div className="overflow-auto max-h-80 bg-slate-800/40 rounded-lg p-3">
+                  <MatrixDisplay graph={selectedGeneration} />
+                </div>
+              </div>
             </div>
 
-            <div className="flex items-center justify-between border-t border-slate-700 px-4 py-2.5 text-xs">
-              <span className="text-slate-400 font-mono">
-                {selectedGeneration.vertices.length}v, {selectedGeneration.edges.length}e
-              </span>
-              <DegreeSequence graph={selectedGeneration} />
+            {/* Footer */}
+            <div className="border-t border-slate-700 px-4 py-2.5 text-xs flex-shrink-0">
+              <div className="flex items-center justify-between">
+                <span className="text-slate-400 font-mono">
+                  {selectedGeneration.vertices.length} vertices, {selectedGeneration.edges.length} edges
+                </span>
+                <DegreeSequence graph={selectedGeneration} />
+              </div>
             </div>
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+function MatrixDisplay({ graph }: { graph: GraphState }) {
+  const { matrix, vertexIds } = getAdjacencyMatrix(graph);
+
+  if (vertexIds.length === 0) {
+    return <p className="text-xs text-slate-500">No vertices</p>;
+  }
+
+  return (
+    <div className="font-mono text-xs overflow-x-auto">
+      {/* Header row with vertex labels */}
+      <div className="flex mb-2">
+        <div className="w-8"></div>
+        {vertexIds.map((id) => {
+          const vertex = graph.vertices.find((v) => v.id === id);
+          return (
+            <div key={id} className="w-6 h-6 flex items-center justify-center text-slate-300 font-bold">
+              {vertex?.label || id}
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Matrix rows */}
+      {matrix.map((row, i) => (
+        <div key={i} className="flex mb-1">
+          <div className="w-8 flex items-center justify-center text-slate-400 font-bold">
+            {graph.vertices.find((v) => v.id === vertexIds[i])?.label ||
+              vertexIds[i]}
+          </div>
+          {row.map((val, j) => (
+            <div
+              key={`${i}-${j}`}
+              className={`w-6 h-6 flex items-center justify-center font-bold ${
+                val === 1
+                  ? 'bg-sky-900/60 text-sky-300'
+                  : 'bg-slate-700/30 text-slate-600'
+              }`}
+            >
+              {val}
+            </div>
+          ))}
+        </div>
+      ))}
     </div>
   );
 }

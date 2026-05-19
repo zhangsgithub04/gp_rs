@@ -39,6 +39,28 @@ export function hasEdge(graph: GraphState, u: string, v: string): boolean {
   return graph.edges.some(([eu, ev]) => eu === a && ev === b);
 }
 
+/** Generate adjacency matrix as a 2D array. Returns a matrix with sorted vertex IDs. */
+export function getAdjacencyMatrix(graph: GraphState): {
+  matrix: number[][];
+  vertexIds: string[];
+} {
+  const vertexIds = graph.vertices.map((v) => v.id).sort();
+  const size = vertexIds.length;
+  const matrix = Array(size)
+    .fill(null)
+    .map(() => Array(size).fill(0));
+
+  for (let i = 0; i < size; i++) {
+    for (let j = 0; j < size; j++) {
+      if (i !== j && hasEdge(graph, vertexIds[i], vertexIds[j])) {
+        matrix[i][j] = 1;
+      }
+    }
+  }
+
+  return { matrix, vertexIds };
+}
+
 // ── Degree Progression Function μ ────────────────────────────────────────────
 //
 // For every unordered pair {u, v}:
